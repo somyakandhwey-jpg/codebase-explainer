@@ -1,87 +1,142 @@
-# CodeBase Explainer 🌐🔍
+# Codebase Explainer
 
-CodeBase Explainer is a professional SaaS-style companion tool designed to index, visualize, and understand codebases. By utilizing Abstract Syntax Trees (AST) and directed graphs, it models calls between functions, flags anti-patterns (circular dependencies, dead code), and leverages **Google Gemini** for interactive chat queries, code tours, and documentation drafts.
+An AI-powered tool that takes any public GitHub repository and gives you an instant onboarding experience: a visual dependency graph, plain-English function summaries, a chat assistant to ask questions about the code, and automated code-health analytics.
+
+Built to solve a real problem — jumping into an unfamiliar codebase is slow. This tool parses the repo's actual structure (not just text) and uses that structure to ground both a visual map and an LLM's answers, instead of relying on the LLM to guess at code it hasn't actually analyzed.
 
 ---
 
-## 🏛️ System Architecture
+## Architecture
 
-The application is structured into a fast Python service layer and a responsive visual workspace:
-
-```mermaid
-graph TD
-    A[React Flow UI] -->|Fetch API| B[FastAPI Backend]
-    B -->|Clone & Parse| C[Git Sandbox]
-    C -->|Tree-Sitter AST| D[Python Functions Extractions]
-    D -->|DFS Algorithms| E[Complexity & Cycle Analytics]
-    E -->|JSON Schema| B
-    B -->|Semantic Context| F[Google Gemini AI Engine]
-    F -->|markdown / summaries / tours| A
+```
+┌─────────────┐      ┌──────────────┐      ┌─────────────────┐
+│   React     │──────▶   FastAPI    │──────▶  tree-sitter     │
+│  Frontend   │◀──────│   Backend    │◀──────│  (AST parsing)  │
+└─────────────┘      └──────┬───────┘      └─────────────────┘
+                             │
+                     ┌───────┴────────┐
+                     │                │
+              ┌──────▼─────┐   ┌──────▼──────┐
+              │   SQLite    │   │  Gemini API  │
+              │ (users,     │   │  (summaries, │
+              │  repos,     │   │   Q&A, tours,│
+              │  bookmarks) │   │   READMEs)   │
+              └─────────────┘   └──────────────┘
 ```
 
-### Tech Stack
-* **Frontend:** React 18 (Vite), React Router 6, React Flow (interactive graphs), Lucide Icons, Custom Toast & Theme Management.
-* **Backend:** FastAPI (Python), SQLite3 (history database), Uvicorn, `tree-sitter-python` (AST extraction), Google GenAI SDK (Gemini 2.5/3.5 models).
+**How it works, end to end:**
+1. `parser.py` uses [tree-sitter](https://tree-sitter.github.io/) to parse every `.py` file in a cloned repo into an AST, extracting function/class definitions and the calls made inside each one.
+2. A second pass resolves call names to actual function IDs across files, producing a call graph.
+3. `graph_builder.py` converts this into `{nodes, edges}` for visualization.
+4. `analytics.py` runs graph algorithms over this structure — reverse-edge lookups for dead code/most-called rankings, and DFS-based cycle detection for circular dependencies.
+5. `summarizer.py` sends specific functions (not the whole repo) to Gemini as grounded context, so summaries and chat answers are based on real, retrieved code rather than the model's general knowledge.
+6. Everything is persisted per-user in SQLite, gated behind JWT authentication.
 
 ---
 
-## 🚀 Key Features
+## Features
 
-1. **Interactive Call-Graph View:**
-   * Dynamic layouts mapping call hierarchies starting from entry points downwards.
-   * **Complexity Heatmaps:** Nodes are colored continuously using HSL ranges (Green = simple, Red = highly nested).
-   * **Dead Code Identification:** Muted, dashed gray styles automatically flag functions with zero incoming calls.
-2. **AI Code Companion:**
-   * **Chat:** Query file structures using AI, complete with source tags linking back into the active graph.
-   * **Summaries:** Click any function node to fetch an instant plain-English logic summary.
-   * **README Compiler:** Generate fully structured markdown documentation drafts.
-   * **Guided Code Tours:** Run step-by-step walkthroughs starting from entry points, centering the graph viewport on each step.
-3. **Advanced Code Insights:**
-   * Lists coupling metrics (most-called functions) and sizing metrics (largest lines of code).
-   * Flags recursive reference loops (circular dependencies) highlighting exactly where code is tightly coupled.
-4. **History & Bookmarks:**
-   * Card-grid browser to reopen past analyses instantly.
-   * Reference notes and bookmark flags saved directly to individual function nodes.
+**Core**
+- **JWT-Based Authentication:** Sign up and log in securely. Passwords are encrypted using bcrypt hashing in the database, and JWT tokens are stored in React context and `localStorage` to persist user sessions.
+- **Clone & Parse:** Clones public GitHub Python repositories dynamically in a sandbox.
+- **Interactive Dependency Graph:** Visualizes your codebase call graph using React Flow.
+- **Function Summary:** Click any node to fetch a concise, grounded description from Gemini.
+- **AI Chat Assistant:** Ask questions about codebases and receive answers grounded directly in matching function context, with inline tags linking back to node definitions.
+- **Bookmarks & Notes:** Pin reference notes to specific functions.
+- **Persistent Repo History:** Grid layout of past indexed repos per user, enabling quick opening or deletion of graph caches.
+
+**Code Intelligence**
+- **Complexity Heatmap:** Graph nodes are colored along an HSL scale (Green = simple, Red = highly complex) based on size/call-count heuristics.
+- **Dead Code Detection:** Visualizes unreferenced functions (zero incoming calls) with distinct dashed gray styles.
+- **Entry Point Detection:** Locates starting paths (e.g. main/route handlers) to structure call graphs.
+- **Circular Dependency Detection:** Highlights mutual dependencies (loops) in warnings using DFS cycle traversals.
+- **Rankings:** Lists couplings (most-called functions) and line sizes (largest functions).
+- **Repository Health Score:** Aggregates complexity, cycles, and dead-code count into a single color-coded badge.
+
+**AI Features**
+- **Guided Code Tours:** Generates a walkthrough following call graphs from entry points, letting you step through and auto-center the graph viewport on each function.
+- **Automated READMEs:** Compiles markdown documentation drafts detailing repo features, architectures, and quality metrics.
+- **Debounced Function Search:** Instantly pans and highlights node shapes in the graph as you type.
 
 ---
 
-## 🛠️ Installation & Setup
+## Tech Stack
 
-Ensure you have **Node.js (v18+)** and **Python (v3.10+)** installed.
+- **Backend:** Python, FastAPI, tree-sitter, SQLite
+- **Auth:** JWT (python-jose), bcrypt password hashing (passlib)
+- **AI:** Google Gemini API (`gemini-2.5-flash`)
+- **Frontend:** React 18 (Vite), React Router 6, React Flow, Lucide Icons
 
-### 1. Environment Configuration
-Create a `.env` file in the project root directory and add your Google Gemini API key:
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-JWT_SECRET_KEY=generate_a_secure_random_string
-```
+---
 
-### 2. Start Backend (FastAPI)
-1. Open a terminal and move to the project root.
-2. Activate the local Python virtual environment:
-   ```powershell
-   # Windows (PowerShell)
-   .\venv\Scripts\activate
-   ```
-3. Navigate to the `backend` folder and start the server:
-   ```powershell
+## Running Locally
+
+### Backend Setup:
+1. Navigate to the `backend` folder:
+   ```bash
    cd backend
+   ```
+2. Activate your virtual environment:
+   ```bash
+   # Windows (PowerShell)
+   ..\venv\Scripts\activate
+   ```
+3. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+4. Configure environment keys. Create a `.env` file in the **root** project directory (`codebase-explainer/`):
+   ```env
+   GEMINI_API_KEY=your_gemini_api_key
+   JWT_SECRET_KEY=secure_random_key_string
+   ```
+5. Start the server using uvicorn:
+   ```bash
    python -m uvicorn main:app --reload --port 8000
    ```
-   *The backend will listen on `http://127.0.0.1:8000`.*
+   *The backend will boot up at `http://127.0.0.1:8000`.*
 
-### 3. Start Frontend (React + Vite)
-1. Open a second terminal.
-2. Navigate to the `frontend` folder:
-   ```powershell
+### Frontend Setup:
+1. Navigate to the `frontend` folder:
+   ```bash
    cd frontend
+   ```
+2. Install Node packages:
+   ```bash
+   npm install
+   ```
+3. Boot the development web server:
+   ```bash
    npm run dev
    ```
-   *The frontend dev server will launch at `http://localhost:5173`.*
+   *The client interface will run at `http://localhost:5173`.*
+
+> [!TIP]
+> **Windows localhost Mismatch:** Modern browsers on Windows resolve `localhost` to the IPv6 loopback (`[::1]`), while `uvicorn` listens on IPv4 (`127.0.0.1`). The frontend has been configured to call `http://127.0.0.1:8000` directly to prevent any fetch network errors.
 
 ---
 
-## 🧪 Try a Sample Repository
-To test the visualizer, create an account, go to `/analyze` and try pasting:
-* **Bottle Web Framework:** `https://github.com/bottlepy/bottle` (Excellent for highly connected single-file routing calls).
-* **Starlette ASGI Toolkit:** `https://github.com/encode/starlette` (Great for checking async methods and folders).
+## Known Limitations
+
+- Parsing currently supports Python only (JS/TS support would follow the same tree-sitter pattern)
+- Call resolution is name-based, so it can't distinguish two different functions that share a name across unrelated files
+- The health score and complexity heatmap are intentionally simple heuristics, not formally validated software metrics
+- SQLite is used for simplicity; a hosted Postgres instance would be the next step for production use
+
+---
+
+## Roadmap
+
+Scoped out for now, but designed for:
+- GitHub OAuth + private repo support
+- Multi-language parsing (JavaScript, Java, Go)
+- Security scanning (hardcoded secrets, SQL injection patterns, dependency vulnerabilities)
+- Semantic/embedding-based code search
+- Pull request and commit-level analysis
+- Repository version comparison and diffing
+
+---
+
+## Why This Project
+
+Most "AI wrapper" projects just pipe an entire file into an LLM and hope for the best. This one is built around the idea that grounding matters: the graph, the health metrics, and the guided tour all come from deterministic parsing and graph algorithms, and the LLM is only used where it adds real value — natural-language explanation, not code understanding it doesn't actually have.
