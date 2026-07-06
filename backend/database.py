@@ -35,6 +35,19 @@ def init_db():
             FOREIGN KEY (user_id) REFERENCES users (id)
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS bookmarks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            repo_id INTEGER NOT NULL,
+            function_id TEXT NOT NULL,
+            function_name TEXT NOT NULL,
+            note TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users (id),
+            FOREIGN KEY (repo_id) REFERENCES repos (id)
+        )
+    """)
     conn.commit()
     conn.close()
 
@@ -114,5 +127,35 @@ def get_repo(repo_id, user_id):
 def delete_repo(repo_id, user_id):
     conn = get_connection()
     conn.execute("DELETE FROM repos WHERE id = ? AND user_id = ?", (repo_id, user_id))
+    conn.commit()
+    conn.close()
+
+
+def add_bookmark(user_id, repo_id, function_id, function_name, note=""):
+    conn = get_connection()
+    cursor = conn.execute(
+        """INSERT INTO bookmarks (user_id, repo_id, function_id, function_name, note, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (user_id, repo_id, function_id, function_name, note, datetime.utcnow().isoformat()),
+    )
+    conn.commit()
+    bookmark_id = cursor.lastrowid
+    conn.close()
+    return bookmark_id
+
+
+def list_bookmarks(user_id, repo_id):
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM bookmarks WHERE user_id = ? AND repo_id = ? ORDER BY created_at DESC",
+        (user_id, repo_id),
+    ).fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+def delete_bookmark(bookmark_id, user_id):
+    conn = get_connection()
+    conn.execute("DELETE FROM bookmarks WHERE id = ? AND user_id = ?", (bookmark_id, user_id))
     conn.commit()
     conn.close()

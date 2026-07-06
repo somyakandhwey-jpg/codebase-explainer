@@ -1,125 +1,16 @@
-<!DOCTYPE html>
-<html>
-<head>
-<meta charset="UTF-8">
-<title>Codebase Explainer</title>
-<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
-<style>
-  body { font-family: Arial, sans-serif; margin: 0; display: flex; height: 100vh; }
-  #left { flex: 2; display: flex; flex-direction: column; border-right: 1px solid #ddd; }
-  #right { flex: 1; display: flex; flex-direction: column; padding: 10px; }
-  #topbar { padding: 10px; border-bottom: 1px solid #ddd; display: flex; gap: 8px; }
-  #topbar input { flex: 1; padding: 8px; }
-  #topbar button { padding: 8px 16px; cursor: pointer; }
-  #graph { flex: 1; }
-  #summary-panel { padding: 10px; border-top: 1px solid #ddd; min-height: 100px; background: #fafafa; overflow-y: auto; }
-  #chat-log { flex: 1; overflow-y: auto; border: 1px solid #ddd; padding: 10px; margin-bottom: 8px; }
-  #chat-input-row { display: flex; gap: 8px; }
-  #chat-input-row input { flex: 1; padding: 8px; }
-  .msg-user { font-weight: bold; margin-top: 8px; }
-  .msg-ai { margin-bottom: 8px; color: #333; }
-  .loading { color: #888; font-style: italic; }
-</style>
-</head>
-<body>
-
-<div id="left">
-  <div id="topbar">
-    <input id="repo-url" placeholder="https://github.com/user/repo.git" />
-    <button onclick="analyzeRepo()">Analyze</button>
-  </div>
-  <div id="graph"></div>
-  <div id="summary-panel">Click a node to see its summary here.</div>
-</div>
-
-<div id="right">
-  <h3>Ask about this repo</h3>
-  <div id="chat-log"></div>
-  <div id="chat-input-row">
-    <input id="chat-input" placeholder="e.g. what does get_user do?" onkeypress="if(event.key==='Enter') askQuestion()" />
-    <button onclick="askQuestion()">Ask</button>
-  </div>
-</div>
-
-<script>
-const API_BASE = "http://localhost:8000";
-let network = null;
-
-async function analyzeRepo() {
-  const url = document.getElementById("repo-url").value.trim();
-  if (!url) return;
-  document.getElementById("summary-panel").innerHTML = '<span class="loading">Cloning and parsing repo...</span>';
-
-  const res = await fetch(`${API_BASE}/analyze`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ github_url: url }),
-  });
-  const data = await res.json();
-
-  if (data.error) {
-    document.getElementById("summary-panel").innerText = "Error: " + data.error;
-    return;
-  }
-
-  renderGraph(data.graph);
-  document.getElementById("summary-panel").innerText =
-    `Found ${data.function_count} functions. Click a node to summarize it.`;
-}
-
-function renderGraph(graph) {
-  const nodes = new vis.DataSet(graph.nodes.map(n => ({ id: n.id, label: n.label })));
-  const edges = new vis.DataSet(graph.edges.map(e => ({ from: e.source, to: e.target, arrows: "to" })));
-
-  const container = document.getElementById("graph");
-  const data = { nodes, edges };
-  const options = {
-    nodes: { shape: "box", color: "#e8f0fe" },
-    edges: { color: "#999" },
-    physics: { stabilization: true },
-  };
-
-  network = new vis.Network(container, data, options);
-
-  network.on("click", async (params) => {
-    if (params.nodes.length === 0) return;
-    const nodeId = params.nodes[0];
-    document.getElementById("summary-panel").innerHTML = '<span class="loading">Summarizing...</span>';
-    const res = await fetch(`${API_BASE}/summarize/${encodeURIComponent(nodeId)}`);
-    const data = await res.json();
-    if (data.error) {
-      document.getElementById("summary-panel").innerText = data.error;
-    } else {
-      document.getElementById("summary-panel").innerHTML =
-        `<strong>${data.name}</strong><br>${data.summary}`;
-    }
-  });
-}
-
-async function askQuestion() {
-  const input = document.getElementById("chat-input");
-  const question = input.value.trim();
-  if (!question) return;
-  input.value = "";
-
-  const log = document.getElementById("chat-log");
-  log.innerHTML += `<div class="msg-user">You: ${question}</div>`;
-  log.innerHTML += `<div class="msg-ai loading" id="pending">Thinking...</div>`;
-  log.scrollTop = log.scrollHeight;
-
-  const res = await fetch(`${API_BASE}/ask`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
-  });
-  const data = await res.json();
-
-  document.getElementById("pending").remove();
-  const answerText = data.error ? data.error : data.answer;
-  log.innerHTML += `<div class="msg-ai">${answerText}</div>`;
-  log.scrollTop = log.scrollHeight;
-}
-</script>
-
-</body>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CodeBase Explainer | Code Graph & AI Companion</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>
