@@ -1,8 +1,9 @@
 import os
+from pathlib import Path
 from google import genai
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env")
 
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 MODEL = "gemini-2.5-flash"  # fast + free-tier friendly
